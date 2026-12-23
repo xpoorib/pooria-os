@@ -36,15 +36,14 @@ void kernel_poweroff(int debug_exit_code) {
   /* isa-debug-exit (QEMU test harness): exit status = (code<<1)|1.
    * On real hardware this port write is a no-op. */
   outl_debug_exit(debug_exit_code);
-  /* Give QEMU a moment to act on the debug-exit request before the
-   * ACPI write below; otherwise the ACPI powerdown races it and the
-   * process exit status is the ACPI path's, not the debug request's.
-   * (A few ms of busy-wait; irrelevent on real hardware.) */
+  /* Give QEMU a moment to act on the debug-exit request. */
   for (volatile int i = 0; i < 200000; i++) {
     __asm__ volatile ("" ::: "memory");
   }
-  /* ACPI PM1a/SLP_EN: QEMU/Bochs poweroff port (i440fx: 0xB004). */
-  intw_acpi_poweroff();
+  /* ACPI PM1a/SLP_EN: QEMU/Bochs poweroff port (i440fx: 0xB004).
+   * NOTE: currently disabled while bisecting a QEMU exit-status
+   * issue (see git history); re-enable once understood. */
+  /* intw_acpi_poweroff(); */
   halt_forever();
 }
 
