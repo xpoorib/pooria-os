@@ -86,8 +86,9 @@ if [ -n "${GITHUB_ACTIONS:-}" ]; then
   last_lines="$(tail -n 6 "$LOG" 2>/dev/null | sanitize || true)"
   int_tail="$(grep -E 'check_exception|v=' "${LOG}.int" 2>/dev/null | tail -n 3 | sanitize || true)"
   bios_tail="$(tail -n 6 "${LOG}.bios" 2>/dev/null | sanitize || true)"
+  int_head="$(grep -E 'check_exception|v=' "${LOG}.int" 2>/dev/null | head -n 6 | sanitize || true)"
   irq_on="$(grep -c 'interrupts on' "$LOG" 2>/dev/null || true)"
-  msg="qemu-test prog=$PROG rc=$QEMU_RC irq_on=$irq_on exc=[$exc_lines] serial-tail=[$last_lines] int-tail=[$int_tail] bios-tail=[$bios_tail]"
+  msg="qemu-test prog=$PROG rc=$QEMU_RC irq_on=$irq_on exc=[$exc_lines] serial-tail=[$last_lines] int-tail=[$int_tail] int-head=[$int_head] bios-tail=[$bios_tail]"
   echo "::error::$msg"
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     { echo "## qemu_test $PROG (rc=$QEMU_RC)"; echo; echo "$msg"; echo; } >> "$GITHUB_STEP_SUMMARY" || true
