@@ -30,6 +30,8 @@ jobs:
         run: python3 tools/run_hosted_tests.py
 
       - name: QEMU direct kernel boot test (no ISO/GRUB)
+        env:
+          QEMU_TIMEOUT: "30"
         run: tools/qemu_test.sh build/pooria-os.bin hello
 
       - name: QEMU boot tests (all demo programs from ISO)

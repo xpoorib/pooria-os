@@ -147,9 +147,9 @@ fi
 # diagnostics as workflow annotations (visible via the API) as well.
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
   sanitize() { tr '\n\r' '  ' | tr -s ' ' | cut -c1-900; }
-  exc_lines="$(grep -E 'EXCEPTION|PAGE FAULT|KERNEL PANIC' "$LOG" 2>/dev/null | head -n 3 | sanitize)"
-  last_lines="$(tail -n 8 "$LOG" 2>/dev/null | sanitize)"
-  int_tail="$(grep -E 'check_exception|v=' "${LOG}.int" 2>/dev/null | tail -n 4 | sanitize)"
+  exc_lines="$(grep -E 'EXCEPTION|PAGE FAULT|KERNEL PANIC' "$LOG" 2>/dev/null | head -n 3 | sanitize || true)"
+  last_lines="$(tail -n 8 "$LOG" 2>/dev/null | sanitize || true)"
+  int_tail="$(grep -E 'check_exception|v=' "${LOG}.int" 2>/dev/null | tail -n 4 | sanitize || true)"
   irq_on="$(grep -c 'interrupts on' "$LOG" 2>/dev/null || echo 0)"
   echo "::error title=qemu-test $PROG rc=$QEMU_RC irq_on=$irq_on::exc: $exc_lines || serial-tail: $last_lines || qemu-int-tail: $int_tail"
 fi
