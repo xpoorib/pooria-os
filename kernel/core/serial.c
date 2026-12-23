@@ -22,11 +22,13 @@ void serial_init(void) {
   outb(COM1_DLL, 0x03);            /* divisor 3 -> 38400 baud */
   outb(COM1_DLM, 0x00);
   outb(COM1_LCR, 0x03);            /* 8 bits, no parity, 1 stop */
-  outb(COM1_FCR, 0xC7);            /* FIFO enable, clear RX/TX, 14-byte trig */
+  outb(COM1_FCR, 0xC5);            /* FIFO enable, clear TX only (keep RX), 14-byte trig */
   outb(COM1_MCR, 0x0B);            /* DTR + RTS + OUT2 (IRQ gate) */
   outb(COM1_IER, 0x01);            /* enable received-data interrupt */
-  /* drain any stale bytes */
-  while (inb(COM1_LSR) & 0x01) (void)inb(COM1_DATA);
+  /* Preserve any bytes that arrived before the receiver was enabled
+   * (e.g. piped test input present since process start): queue them
+   * for the console reader instead of discarding them. */
+  while (inb(COM1_LSR) & 0x01) console_input_push((char)inb(COM1_DATA));
 }
 
 void serial_putc(char c) {

@@ -1,6 +1,7 @@
 /* Kernel implementation of the klibk platform contract. */
 #include "kplatform.h"
 #include "console.h"
+#include "serial.h"
 #include "io.h"
 #include "pit.h"
 #include "log.h"
@@ -11,7 +12,19 @@ void kplat_console_write(const char *s, size_t n) {
 }
 
 int kplat_input_getc(void) {
-  return console_input_getc_nonblock(); /* bare-metal console: no EOF */
+  int c = console_input_getc_nonblock();
+  if (c >= 0) return c;
+  /* Fallback: poll the UART directly.  Covers bytes that arrived
+   * before the RX interrupt was enabled (or a missed IRQ); they go
+   * through the same push path so echo/line handling still applies.
+   * Races benignly with the IRQ handler: whoever reads the byte
+   * from the UART queues it exactly once. */
+  c = serial_getc_nonblock();
+  if (c >= 0) {
+    console_input_push((char)c);
+    return console_input_getc_nonblock();
+  }
+  return -1; /* bare-metal console: no EOF, just nothing yet */
 }
 
 void kplat_idle_wait(void) {

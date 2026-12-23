@@ -57,6 +57,20 @@ esac
 
 STDIN_FILE="${POORIA_STDIN_FILE:-/dev/null}"
 
+# Deliver guest stdin only after the guest has had time to boot
+# (SeaBIOS + GRUB both consume serial input): feed through a FIFO
+# whose writer opens immediately (so QEMU can start), sleeps, then
+# writes the file.  POORIA_STDIN_DELAY overrides the delay (seconds).
+FEEDER_PID=""
+STDIN_FIFO=""
+if [ "$STDIN_FILE" != "/dev/null" ]; then
+  STDIN_FIFO="${LOG}.stdin.fifo"
+  rm -f "$STDIN_FIFO"
+  mkfifo "$STDIN_FIFO" || true
+  ( exec 3>"$STDIN_FIFO"; sleep "${POORIA_STDIN_DELAY:-3}"; cat "$STDIN_FILE" >&3; exec 3>&- ) &
+  FEEDER_PID=$!
+fi
+
 set +e
 timeout "$TIMEOUT" "$QEMU" \
   -machine pc,accel=tcg -cpu qemu32 -m 128 \
@@ -66,9 +80,15 @@ timeout "$TIMEOUT" "$QEMU" \
   -serial chardev:ser0 -monitor none \
   -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
   -no-reboot -d int,cpu_reset -D "${LOG}.int" -debugcon "file:${LOG}.bios" \
-  < "$STDIN_FILE" > "${LOG}.qemu" 2>&1
+  < "${STDIN_FIFO:-$STDIN_FILE}" > "${LOG}.qemu" 2>&1
 QEMU_RC=$?
 set -e
+
+if [ -n "$FEEDER_PID" ]; then
+  kill "$FEEDER_PID" 2>/dev/null || true
+  wait "$FEEDER_PID" 2>/dev/null || true
+fi
+if [ -n "$STDIN_FIFO" ]; then rm -f "$STDIN_FIFO"; fi
 
 echo "--- serial console ($LOG) ---"
 cat "$LOG" 2>/dev/null || echo "(no serial output)"
@@ -89,7 +109,11 @@ if [ -n "${GITHUB_ACTIONS:-}" ]; then
   int_head="$(grep -E 'check_exception|v=' "${LOG}.int" 2>/dev/null | head -n 6 | sanitize || true)"
   irq_on="$(grep -c 'interrupts on' "$LOG" 2>/dev/null || true)"
   msg="qemu-test prog=$PROG rc=$QEMU_RC irq_on=$irq_on exc=[$exc_lines] serial-tail=[$last_lines] int-tail=[$int_tail] int-head=[$int_head] bios-tail=[$bios_tail]"
-  echo "::error::$msg"
+  if [ "$QEMU_RC" -eq 1 ] || [ "$QEMU_RC" -eq 85 ]; then
+    echo "::notice::$msg"
+  else
+    echo "::error::$msg"
+  fi
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     { echo "## qemu_test $PROG (rc=$QEMU_RC)"; echo; echo "$msg"; echo; } >> "$GITHUB_STEP_SUMMARY" || true
   fi
