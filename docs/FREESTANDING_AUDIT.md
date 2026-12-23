@@ -108,6 +108,12 @@ formatting (e.g. `Math.sqrt(2.0)` prints `1.4142135623731` on both).
 - Unicorn harness (`tools/unicorn_test.py`): boots the raw image
   without QEMU (no interrupt delivery — PIT ticks and the `int 0x80`
   self-test are emulated; documented in the harness).
-- QEMU matrix (`make test-all`): boots the ISO under GRUB for
-  hello/fizzbuzz/features/error/echo and checks serial output plus
-  isa-debug-exit status. Runs in CI.
+- QEMU matrix (`make test-all`): boots the ISO (built with
+  `grub-mkrescue`, structurally checked by `tools/check_iso.py`)
+  under GRUB for hello/fizzbuzz/features/error/echo and checks
+  serial output plus isa-debug-exit status; CI also boots the raw
+  multiboot image directly via `-kernel`. Runs in CI. The echo
+  test delivers its stdin line after a short delay so SeaBIOS/GRUB
+  cannot consume it during boot; the kernel additionally preserves
+  any UART bytes received before the RX interrupt is enabled and
+  polls the UART as a fallback in the console input path.
