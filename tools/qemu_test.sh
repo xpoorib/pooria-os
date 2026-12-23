@@ -33,7 +33,7 @@ if [ -z "$QEMU" ]; then
   exit 2
 fi
 
-rm -f "$LOG" "${LOG}.qemu"
+rm -f "$LOG" "${LOG}.qemu" "${LOG}.int"
 case "$IMG" in
   *.iso)
     DRIVE=(-drive file="$IMG",format=raw,if=ide,index=2,media=cdrom,readonly=on)
@@ -146,10 +146,11 @@ fi
 # In GitHub Actions, step logs may be hard to retrieve; emit the key
 # diagnostics as workflow annotations (visible via the API) as well.
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
-  sanitize() { tr '\n\r' '  ' | tr -s ' ' | cut -c1-300; }
-  first_lines="$(head -n 3 "$LOG" 2>/dev/null | sanitize)"
-  last_lines="$(tail -n 4 "$LOG" 2>/dev/null | sanitize)"
-  qemu_err="$(head -n 5 "${LOG}.qemu" 2>/dev/null | sanitize)"
-  echo "::error title=qemu-test $PROG rc=$QEMU_RC::serial-first: $first_lines || serial-last: $last_lines || qemu-stderr: $qemu_err"
+  sanitize() { tr '\n\r' '  ' | tr -s ' ' | cut -c1-900; }
+  exc_lines="$(grep -E 'EXCEPTION|PAGE FAULT|KERNEL PANIC' "$LOG" 2>/dev/null | head -n 3 | sanitize)"
+  last_lines="$(tail -n 8 "$LOG" 2>/dev/null | sanitize)"
+  int_tail="$(grep -E 'check_exception|v=' "${LOG}.int" 2>/dev/null | tail -n 4 | sanitize)"
+  irq_on="$(grep -c 'interrupts on' "$LOG" 2>/dev/null || echo 0)"
+  echo "::error title=qemu-test $PROG rc=$QEMU_RC irq_on=$irq_on::exc: $exc_lines || serial-tail: $last_lines || qemu-int-tail: $int_tail"
 fi
 exit "$fail"
