@@ -93,15 +93,17 @@ test: iso
 
 test-all: $(BUILD)/pooria-os.bin
 	python3 tools/run_hosted_tests.py
-	@for p in hello fizzbuzz features error echo; do \
+	@rc=0; \
+	for p in hello fizzbuzz features error echo; do \
 	  echo "=== QEMU test: $$p ==="; \
 	  if [ "$$p" = echo ]; then \
 	    printf 'Ada Lovelace\n' > $(BUILD)/stdin.txt; \
-	    POORIA_STDIN_FILE=$(CURDIR)/$(BUILD)/stdin.txt $(MAKE) PROG=$$p --no-print-directory test || exit 1; \
+	    POORIA_STDIN_FILE=$(CURDIR)/$(BUILD)/stdin.txt $(MAKE) PROG=$$p --no-print-directory test || rc=1; \
 	  else \
-	    $(MAKE) PROG=$$p --no-print-directory test || exit 1; \
+	    $(MAKE) PROG=$$p --no-print-directory test || rc=1; \
 	  fi; \
-	done
+	done; \
+	exit $$rc
 
 clean:
 	rm -rf $(BUILD) tools/build

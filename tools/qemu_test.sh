@@ -142,4 +142,14 @@ if [ "$fail" -eq 0 ]; then
 else
   echo "RESULT: FAIL ($PROG)"
 fi
+
+# In GitHub Actions, step logs may be hard to retrieve; emit the key
+# diagnostics as workflow annotations (visible via the API) as well.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  sanitize() { tr '\n\r' '  ' | tr -s ' ' | cut -c1-300; }
+  first_lines="$(head -n 3 "$LOG" 2>/dev/null | sanitize)"
+  last_lines="$(tail -n 4 "$LOG" 2>/dev/null | sanitize)"
+  qemu_err="$(head -n 5 "${LOG}.qemu" 2>/dev/null | sanitize)"
+  echo "::error title=qemu-test $PROG rc=$QEMU_RC::serial-first: $first_lines || serial-last: $last_lines || qemu-stderr: $qemu_err"
+fi
 exit "$fail"

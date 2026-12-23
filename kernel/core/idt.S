@@ -79,7 +79,8 @@ syscall_stub:
     popl %es
     popl %ds
     popa
-    addl $8, %esp
+    /* NOTE: no int_no/err_code slots were pushed here (unlike the
+     * common stubs), so esp already points at the CPU frame. */
     iret
 
 /* Per-vector stub macros. */
