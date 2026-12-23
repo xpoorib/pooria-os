@@ -75,6 +75,22 @@ cat "${LOG}.qemu" 2>/dev/null || true
 echo "-----------------------------"
 echo "qemu exit code: $QEMU_RC (isa-debug-exit guest status)"
 
+# Emit diagnostics as a workflow annotation immediately (step logs can
+# be hard to retrieve later).  No command properties: maximally
+# compatible with the runner's parser.  Everything is failure-proof.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  sanitize() { tr '\n\r' '  ' | tr -s ' ' | cut -c1-800; }
+  exc_lines="$(grep -E 'EXCEPTION|PAGE FAULT|KERNEL PANIC' "$LOG" 2>/dev/null | head -n 2 | sanitize || true)"
+  last_lines="$(tail -n 6 "$LOG" 2>/dev/null | sanitize || true)"
+  int_tail="$(grep -E 'check_exception|v=' "${LOG}.int" 2>/dev/null | tail -n 3 | sanitize || true)"
+  irq_on="$(grep -c 'interrupts on' "$LOG" 2>/dev/null || true)"
+  msg="qemu-test prog=$PROG rc=$QEMU_RC irq_on=$irq_on exc=[$exc_lines] serial-tail=[$last_lines] int-tail=[$int_tail]"
+  echo "::error::$msg"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    { echo "## qemu_test $PROG (rc=$QEMU_RC)"; echo; echo "$msg"; echo; } >> "$GITHUB_STEP_SUMMARY" || true
+  fi
+fi
+
 check() {
   local desc="$1"; local needle="$2"
   if grep -Fq "$needle" "$LOG" 2>/dev/null; then
@@ -143,14 +159,4 @@ else
   echo "RESULT: FAIL ($PROG)"
 fi
 
-# In GitHub Actions, step logs may be hard to retrieve; emit the key
-# diagnostics as workflow annotations (visible via the API) as well.
-if [ -n "${GITHUB_ACTIONS:-}" ]; then
-  sanitize() { tr '\n\r' '  ' | tr -s ' ' | cut -c1-900; }
-  exc_lines="$(grep -E 'EXCEPTION|PAGE FAULT|KERNEL PANIC' "$LOG" 2>/dev/null | head -n 3 | sanitize || true)"
-  last_lines="$(tail -n 8 "$LOG" 2>/dev/null | sanitize || true)"
-  int_tail="$(grep -E 'check_exception|v=' "${LOG}.int" 2>/dev/null | tail -n 4 | sanitize || true)"
-  irq_on="$(grep -c 'interrupts on' "$LOG" 2>/dev/null || echo 0)"
-  echo "::error title=qemu-test $PROG rc=$QEMU_RC irq_on=$irq_on::exc: $exc_lines || serial-tail: $last_lines || qemu-int-tail: $int_tail"
-fi
 exit "$fail"
