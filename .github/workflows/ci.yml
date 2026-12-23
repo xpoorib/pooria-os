@@ -13,7 +13,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc make python3 xorriso grub-common grub-pc-bin qemu-system-x86
+          sudo apt-get install -y gcc make python3 xorriso grub-common grub-pc-bin qemu-system-x86 mtools
 
       - name: Verify vendored POORIA VM sources are pristine
         run: make verify-vendor

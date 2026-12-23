@@ -22,7 +22,14 @@ menuentry "POORIA OS" {
 }
 EOF
 
-grub-mkrescue -o "$ISO" "$STAGE"
+for t in grub-mkrescue grub-mkimage xorriso mformat mcopy; do
+  command -v "$t" >/dev/null 2>&1 || echo "::error::make_iso: required tool '$t' not found in PATH"
+done
+if ! grub-mkrescue -o "$ISO" "$STAGE" > build/mkrescue.log 2>&1; then
+  sed 's/^/::error::mkrescue: /' build/mkrescue.log
+  exit 1
+fi
+cat build/mkrescue.log
 
 echo "ISO image: $ISO"
 if ! python3 tools/check_iso.py "$ISO" /usr/lib/grub/i386-pc/boot.img > build/iso_check.txt 2>&1; then
