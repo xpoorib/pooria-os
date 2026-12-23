@@ -30,7 +30,7 @@ STACK_TOP = 0x07F00000
 
 try:
     from unicorn import (Uc, UC_ARCH_X86, UC_HOOK_INSN, UC_HOOK_BLOCK,
-                         UC_HOOK_INTR, UC_MODE_32, UcError)
+                         UC_HOOK_CODE, UC_HOOK_INTR, UC_MODE_32, UcError)
     from unicorn.x86_const import (UC_X86_INS_IN, UC_X86_INS_OUT,
                                    UC_X86_REG_EAX, UC_X86_REG_EBX,
                                    UC_X86_REG_ECX, UC_X86_REG_EDX,
@@ -208,12 +208,78 @@ def run(image_path, budget_slices=25):
     uc.hook_add(UC_HOOK_INTR, on_intr)
 
     elf_path = os.environ.get("POORIA_ELF")
+    syms = {}
     if elf_path:
         ticks["addr"] = find_symbol(elf_path, "tick_count")
         if ticks["addr"]:
             print(f"tick injection: tick_count at 0x{ticks['addr']:08x}")
         else:
             print("warning: tick_count symbol not found; sleeps may hang", file=sys.stderr)
+        for name in ("irq_0", "irq_common_stub", "idt", "idt_ptr", "isr_13"):
+            a = find_symbol(elf_path, name)
+            if a:
+                syms[name] = a
+                print(f"symbol {name} = 0x{a:08x}")
+
+    irq_sim_done = False
+
+    def simulate_irq0():
+        """Deliver a fake PIT IRQ0 through the guest IDT gate and check
+        that the stub/handler/iret round-trips.  This is the path QEMU
+        exercises for real; Unicorn never delivers interrupts itself."""
+        nonlocal irq_sim_done
+        irq_sim_done = True
+        try:
+            ptr = syms.get("idt_ptr")
+            if ptr:
+                limit, base = struct.unpack("<HI", bytes(uc.mem_read(ptr, 6)))
+                gate = uc.mem_read(base + 32 * 8, 8)
+                gbase = struct.unpack("<H", gate[0:2])[0] | (struct.unpack("<H", gate[6:8])[0] << 16)
+                gsel = struct.unpack("<H", gate[2:4])[0]
+                gflags = gate[5]
+                print(f"IDT gate32: base=0x{gbase:08x} sel=0x{gsel:04x} flags=0x{gflags:02x} "
+                      f"(irq_0 sym=0x{syms.get('irq_0', 0):08x})")
+            else:
+                gbase = syms.get("irq_0", 0)
+            if not gbase:
+                print("IRQ SIM: no gate/symbol, skipping")
+                return
+            saved_eip = uc.reg_read(UC_X86_REG_EIP)
+            saved_esp = uc.reg_read(UC_X86_REG_ESP)
+            ret_eip = 0x00008000  # scratch RAM; sim stops here via `until`
+            tick_addr = ticks["addr"]
+            before = struct.unpack("<I", uc.mem_read(tick_addr, 4))[0] if tick_addr else 0
+            # push CPU interrupt frame: eflags(IF=1), cs=0x08, eip=ret
+            esp = saved_esp
+            for val in (0x202, 0x08, ret_eip):
+                esp -= 4
+                uc.mem_write(esp, struct.pack("<I", val))
+            uc.reg_write(UC_X86_REG_ESP, esp)
+            uc.reg_write(UC_X86_REG_EIP, gbase)
+            trace = []
+
+            def tracer(uc_, address, size, user):
+                if len(trace) < 80:
+                    trace.append(address)
+
+            th = uc.hook_add(UC_HOOK_CODE, tracer)
+            sim_err = None
+            try:
+                uc.emu_start(gbase, ret_eip, timeout=10 * 1000000, count=200000)
+            except UcError as e:
+                sim_err = e
+            uc.hook_del(th)
+            print("IRQ SIM trace: " + " ".join(f"{a:x}" for a in trace))
+            eip_now = uc.reg_read(UC_X86_REG_EIP)
+            esp_now = uc.reg_read(UC_X86_REG_ESP)
+            after = struct.unpack("<I", uc.mem_read(tick_addr, 4))[0] if tick_addr else 0
+            print(f"IRQ SIM: err={sim_err} stopped_eip=0x{eip_now:08x} "
+                  f"esp_ok={esp_now == saved_esp} tick {before}->{after}")
+            # restore interrupted context exactly
+            uc.reg_write(UC_X86_REG_ESP, saved_esp)
+            uc.reg_write(UC_X86_REG_EIP, saved_eip)
+        except Exception as ex:  # harness-side failure must not kill the run
+            print(f"IRQ SIM harness error: {ex!r}")
 
     start = time.time()
     error = None
@@ -225,6 +291,8 @@ def run(image_path, budget_slices=25):
             begin = entry if slices == 0 else uc.reg_read(UC_X86_REG_EIP)
             uc.emu_start(begin, 0, timeout=30 * 1000000, count=400_000_000)
             slices += 1
+            if not irq_sim_done and b"interrupts on" in bytes(m.serial):
+                simulate_irq0()
             if m.exit_code is not None or m.acpi_off:
                 break
             eip_now = uc.reg_read(UC_X86_REG_EIP)

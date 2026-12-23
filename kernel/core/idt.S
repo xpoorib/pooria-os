@@ -27,7 +27,9 @@ isr_common_stub:
     movl %eax, %es
     movl %eax, %fs
     movl %eax, %gs
+    pushl %esp            /* arg1: regs_t* = frame base (the gs slot) */
     call isr_handler_c
+    addl $4, %esp
     popl %gs
     popl %fs
     popl %es
@@ -47,7 +49,9 @@ irq_common_stub:
     movl %eax, %es
     movl %eax, %fs
     movl %eax, %gs
+    pushl %esp            /* arg1: regs_t* = frame base (the gs slot) */
     call irq_handler_c
+    addl $4, %esp
     popl %gs
     popl %fs
     popl %es
@@ -60,7 +64,11 @@ irq_common_stub:
  * survive popa.  popa would restore the saved EAX, so before popping
  * we store the handler result over the saved-EAX slot.  Layout after
  * pusha + 4 segment pushes: saved EAX sits at esp+44 (pusha frame:
- * edi,esi,ebp,esp,ebx,edx,ecx,eax -> eax at offset 28, plus 16). */
+ * edi,esi,ebp,esp,ebx,edx,ecx,eax -> eax at offset 28, plus 16);
+ * with the arg push live it is at esp+48.  Note this stub pushes no
+ * int_no/err_code slots, so regs_t's tail fields are shifted by 8
+ * relative to the CPU frame; syscall_dispatch only uses eax..edx,
+ * whose offsets are unaffected. */
 syscall_stub:
     pusha
     pushl %ds
@@ -72,8 +80,11 @@ syscall_stub:
     movl %eax, %es
     movl %eax, %fs
     movl %eax, %gs
+    pushl %esp            /* arg1: regs_t* = frame base (the gs slot) */
     call syscall_handler_c
-    movl %eax, 44(%esp)
+    /* saved-EAX slot is at 44+4=48 while the arg push is live */
+    movl %eax, 48(%esp)
+    addl $4, %esp
     popl %gs
     popl %fs
     popl %es
