@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# Boot POORIA OS in QEMU and check the serial console for expected
+# output.  Usage:
+#   tools/qemu_test.sh <image.bin|image.iso> [program]
+#
+# program: hello|fizzbuzz|features|echo|error (default: embedded into
+# the image at build time; this script just runs it).  The embedded
+# program is baked in by the Makefile, so rebuild to change it.
+#
+# The guest signals its result through QEMU's isa-debug-exit device:
+# the kernel writes (status<<1)|1 to port 0xF4 and QEMU exits with
+# `status` (0 = program ok, 42 = program failed, 110 = kernel panic).
+# We additionally grep the serial log for markers and print PASS/FAIL.
+#
+# Guest stdin (for the echo program) comes from $POORIA_STDIN_FILE if
+# set, else /dev/null.  Serial output is captured via a stdio chardev
+# logfile, which records guest output only (input is not echoed by
+# QEMU itself; the guest may echo it, as a real terminal would).
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+IMG="${1:?usage: qemu_test.sh <image.bin|image.iso> [program-name]}"
+PROG="${2:-embedded}"
+LOG="${TMPDIR:-/tmp}/pooria-os-serial.log"
+TIMEOUT="${QEMU_TIMEOUT:-60}"
+
+QEMU=""
+for cand in qemu-system-i386 qemu-system-x86_64; do
+  if command -v "$cand" >/dev/null 2>&1; then QEMU="$cand"; break; fi
+done
+if [ -z "$QEMU" ]; then
+  echo "error: qemu-system-i386 not found" >&2
+  exit 2
+fi
+
+rm -f "$LOG" "${LOG}.qemu"
+case "$IMG" in
+  *.iso)
+    DRIVE=(-drive file="$IMG",format=raw,if=ide,index=2,media=cdrom,readonly=on)
+    BOOTDEV=(-boot order=cd)
+    ;;
+  *.bin)
+    DRIVE=(-kernel "$IMG")
+    BOOTDEV=()
+    ;;
+  *.img)
+    DRIVE=(-drive file="$IMG",format=raw,if=floppy,index=0)
+    BOOTDEV=(-boot order=a)
+    ;;
+  *)
+    echo "error: unknown image type: $IMG" >&2
+    exit 2
+    ;;
+esac
+
+STDIN_FILE="${POORIA_STDIN_FILE:-/dev/null}"
+
+set +e
+timeout "$TIMEOUT" "$QEMU" \
+  -machine pc,accel=tcg -cpu qemu32 -m 128 \
+  "${DRIVE[@]}" "${BOOTDEV[@]}" \
+  -display none -vga std \
+  -chardev stdio,id=ser0,logfile="$LOG" \
+  -serial chardev:ser0 -monitor none \
+  -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
+  -no-reboot \
+  < "$STDIN_FILE" > "${LOG}.qemu" 2>&1
+QEMU_RC=$?
+set -e
+
+echo "--- serial console ($LOG) ---"
+cat "$LOG" 2>/dev/null || echo "(no serial output)"
+echo "--- qemu stderr ---"
+cat "${LOG}.qemu" 2>/dev/null || true
+echo "-----------------------------"
+echo "qemu exit code: $QEMU_RC (isa-debug-exit guest status)"
+
+check() {
+  local desc="$1"; local needle="$2"
+  if grep -Fq "$needle" "$LOG" 2>/dev/null; then
+    echo "PASS: $desc"
+    return 0
+  else
+    echo "FAIL: $desc (missing: $needle)"
+    return 1
+  fi
+}
+
+fail=0
+case "$PROG" in
+  hello)
+    check "hello output" "Hello from POORIA OS!" || fail=1
+    check "arithmetic" "6 * 7 = 42" || fail=1
+    check "shutdown marker" "shutdown: powering off (debug-exit 0)" || fail=1
+    [ "$QEMU_RC" -eq 0 ] || { echo "FAIL: qemu exit $QEMU_RC != 0 (debug-exit 0)"; fail=1; }
+    ;;
+  fizzbuzz)
+    check "fizzbuzz 15" "FizzBuzz" || fail=1
+    check "fizzbuzz 3" "Fizz" || fail=1
+    check "shutdown marker" "shutdown: powering off (debug-exit 0)" || fail=1
+    [ "$QEMU_RC" -eq 0 ] || { echo "FAIL: qemu exit $QEMU_RC != 0"; fail=1; }
+    ;;
+  features)
+    check "features fib" "55" || fail=1
+    check "features json" '{"n":42,"name":"pooria"}' || fail=1
+    check "features binary" "aGVsbG8=" || fail=1
+    check "features done" "features done" || fail=1
+    check "shutdown marker" "shutdown: powering off (debug-exit 0)" || fail=1
+    [ "$QEMU_RC" -eq 0 ] || { echo "FAIL: qemu exit $QEMU_RC != 0"; fail=1; }
+    ;;
+  echo)
+    check "echo greeting" "Hello, Ada Lovelace!" || fail=1
+    check "shutdown marker" "shutdown: powering off (debug-exit 0)" || fail=1
+    [ "$QEMU_RC" -eq 0 ] || { echo "FAIL: qemu exit $QEMU_RC != 0"; fail=1; }
+    ;;
+  error)
+    check "error reported" "program failed" || fail=1
+    check "div zero message" "division by zero" || fail=1
+    check "failure shutdown" "debug-exit 42" || fail=1
+    [ "$QEMU_RC" -eq 42 ] || { echo "FAIL: qemu exit $QEMU_RC != 42 (debug-exit 42)"; fail=1; }
+    ;;
+  embedded)
+    check "boot banner" "POORIA OS" || fail=1
+    check "program end marker" "===POORIA-PROGRAM-END===" || fail=1
+    if [ "$QEMU_RC" -eq 0 ]; then
+      echo "PASS: clean guest exit"
+    elif [ "$QEMU_RC" -eq 42 ]; then
+      echo "NOTE: guest failed with code 42 (expected for the error program)"
+    else
+      echo "FAIL: unexpected qemu exit $QEMU_RC"
+      fail=1
+    fi
+    ;;
+  *)
+    echo "error: unknown program $PROG" >&2
+    exit 2
+    ;;
+esac
+
+if [ "$fail" -eq 0 ]; then
+  echo "RESULT: PASS ($PROG)"
+else
+  echo "RESULT: FAIL ($PROG)"
+fi
+exit "$fail"
