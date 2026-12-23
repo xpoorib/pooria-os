@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc make python3 xorriso grub-common grub-pc-bin qemu-system-x86 mtools
+
+      - name: Verify vendored POORIA VM sources are pristine
+        run: make verify-vendor
+
+      - name: Build host compiler and kernel (hello program)
+        run: make
+
+      - name: Unicorn smoke test (no QEMU needed)
+        run: |
+          pip install unicorn
+          make unicorn-test
+
+      - name: Hosted golden tests
+        run: python3 tools/run_hosted_tests.py
+
+      - name: QEMU direct kernel boot test (no ISO/GRUB)
+        env:
+          QEMU_TIMEOUT: "30"
+        run: tools/qemu_test.sh build/pooria-os.bin hello
+
+      - name: QEMU boot tests (all demo programs from ISO)
+        env:
+          QEMU_TIMEOUT: "30"
+        run: make test-all
+
+      - name: Preserve serial log
+        if: always()
+        run: cp "${TMPDIR:-/tmp}/pooria-os-serial.log" build/serial.log 2>/dev/null || true
+
+      - name: Upload bootable ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pooria-os-iso
+          path: build/pooria-os.iso
+          if-no-files-found: error
+
+      - name: Upload serial log artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pooria-os-serial-log
+          path: build/serial.log
+          if-no-files-found: ignore
