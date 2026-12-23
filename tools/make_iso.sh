@@ -42,6 +42,9 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/boot/grub"
 cp "$BIN" "$STAGE/boot/pooria-os.bin"
 cat > "$STAGE/boot/grub/grub.cfg" <<'EOF'
+serial --unit=0 --speed=38400
+terminal_input serial
+terminal_output serial
 set timeout=0
 set default=0
 menuentry "POORIA OS" {
@@ -50,13 +53,18 @@ menuentry "POORIA OS" {
 EOF
 
 # BIOS core image with exactly the modules needed to boot from CD and
-# load a multiboot payload out of the ISO filesystem.
+# load a multiboot payload out of the ISO filesystem.  GRUB manual
+# recipe: concatenate boot.img + core.img into the El Torito image.
 "$GRUB_MKIMAGE" -O i386-pc -o "$STAGE/boot/grub/core.img" -p /boot/grub \
-  biosdisk part_msdos iso9660 multiboot normal configfile linux
+  biosdisk part_msdos iso9660 multiboot normal configfile linux serial
+
+cat "$GRUB_PC/boot.img" "$STAGE/boot/grub/core.img" > "$STAGE/boot/grub/eltorito.img"
 
 xorrisofs -o "$ISO" -J -R -V POORIA_OS \
-  -b boot/grub/core.img -no-emul-boot -boot-load-size 4 -boot-info-table \
+  -b boot/grub/eltorito.img -no-emul-boot -boot-load-size 4 -boot-info-table \
   --grub2-mbr "$GRUB_PC/boot.img" \
   "$STAGE"
 
 echo "ISO image: $ISO"
+python3 tools/check_iso.py "$ISO" "$GRUB_PC/boot.img" || \
+  echo "::error::ISO structural check failed (see above)"
