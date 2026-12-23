@@ -63,7 +63,7 @@ timeout "$TIMEOUT" "$QEMU" \
   -chardev stdio,id=ser0,logfile="$LOG" \
   -serial chardev:ser0 -monitor none \
   -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
-  -no-reboot \
+  -no-reboot -d int,cpu_reset -D "${LOG}.int" \
   < "$STDIN_FILE" > "${LOG}.qemu" 2>&1
 QEMU_RC=$?
 set -e
