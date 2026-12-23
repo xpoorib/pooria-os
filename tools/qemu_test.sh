@@ -8,9 +8,11 @@
 # program is baked in by the Makefile, so rebuild to change it.
 #
 # The guest signals its result through QEMU's isa-debug-exit device:
-# the kernel writes (status<<1)|1 to port 0xF4 and QEMU exits with
-# `status` (0 = program ok, 42 = program failed, 110 = kernel panic).
-# We additionally grep the serial log for markers and print PASS/FAIL.
+# the kernel writes the raw guest code byte to port 0xF4 and QEMU
+# exits with host status ((code << 1) | 1) & 0xff (hw/misc/debugexit.c
+# does exit((val << 1) | 1)): code 0 (ok) -> rc 1, code 42 -> rc 85,
+# kernel panic (0xEE) -> rc 221.  We additionally grep the serial log
+# for markers and print PASS/FAIL.
 #
 # Guest stdin (for the echo program) comes from $POORIA_STDIN_FILE if
 # set, else /dev/null.  Serial output is captured via a stdio chardev
@@ -108,13 +110,13 @@ case "$PROG" in
     check "hello output" "Hello from POORIA OS!" || fail=1
     check "arithmetic" "6 * 7 = 42" || fail=1
     check "shutdown marker" "shutdown: powering off (debug-exit 0)" || fail=1
-    [ "$QEMU_RC" -eq 0 ] || { echo "FAIL: qemu exit $QEMU_RC != 0 (debug-exit 0)"; fail=1; }
+    [ "$QEMU_RC" -eq 1 ] || { echo "FAIL: qemu exit $QEMU_RC != 1 (debug-exit 0)"; fail=1; }
     ;;
   fizzbuzz)
     check "fizzbuzz 15" "FizzBuzz" || fail=1
     check "fizzbuzz 3" "Fizz" || fail=1
     check "shutdown marker" "shutdown: powering off (debug-exit 0)" || fail=1
-    [ "$QEMU_RC" -eq 0 ] || { echo "FAIL: qemu exit $QEMU_RC != 0"; fail=1; }
+    [ "$QEMU_RC" -eq 1 ] || { echo "FAIL: qemu exit $QEMU_RC != 1 (debug-exit 0)"; fail=1; }
     ;;
   features)
     check "features fib" "55" || fail=1
@@ -122,25 +124,25 @@ case "$PROG" in
     check "features binary" "aGVsbG8=" || fail=1
     check "features done" "features done" || fail=1
     check "shutdown marker" "shutdown: powering off (debug-exit 0)" || fail=1
-    [ "$QEMU_RC" -eq 0 ] || { echo "FAIL: qemu exit $QEMU_RC != 0"; fail=1; }
+    [ "$QEMU_RC" -eq 1 ] || { echo "FAIL: qemu exit $QEMU_RC != 1 (debug-exit 0)"; fail=1; }
     ;;
   echo)
     check "echo greeting" "Hello, Ada Lovelace!" || fail=1
     check "shutdown marker" "shutdown: powering off (debug-exit 0)" || fail=1
-    [ "$QEMU_RC" -eq 0 ] || { echo "FAIL: qemu exit $QEMU_RC != 0"; fail=1; }
+    [ "$QEMU_RC" -eq 1 ] || { echo "FAIL: qemu exit $QEMU_RC != 1 (debug-exit 0)"; fail=1; }
     ;;
   error)
     check "error reported" "program failed" || fail=1
     check "div zero message" "division by zero" || fail=1
     check "failure shutdown" "debug-exit 42" || fail=1
-    [ "$QEMU_RC" -eq 42 ] || { echo "FAIL: qemu exit $QEMU_RC != 42 (debug-exit 42)"; fail=1; }
+    [ "$QEMU_RC" -eq 85 ] || { echo "FAIL: qemu exit $QEMU_RC != 85 (debug-exit 42)"; fail=1; }
     ;;
   embedded)
     check "boot banner" "POORIA OS" || fail=1
     check "program end marker" "===POORIA-PROGRAM-END===" || fail=1
-    if [ "$QEMU_RC" -eq 0 ]; then
+    if [ "$QEMU_RC" -eq 1 ]; then
       echo "PASS: clean guest exit"
-    elif [ "$QEMU_RC" -eq 42 ]; then
+    elif [ "$QEMU_RC" -eq 85 ]; then
       echo "NOTE: guest failed with code 42 (expected for the error program)"
     else
       echo "FAIL: unexpected qemu exit $QEMU_RC"

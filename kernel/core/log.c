@@ -36,21 +36,18 @@ void kernel_poweroff(int debug_exit_code) {
   /* isa-debug-exit (QEMU test harness): exit status = (code<<1)|1.
    * On real hardware this port write is a no-op. */
   outl_debug_exit(debug_exit_code);
-  /* Give QEMU a moment to act on the debug-exit request. */
-  for (volatile int i = 0; i < 200000; i++) {
-    __asm__ volatile ("" ::: "memory");
-  }
   /* ACPI PM1a/SLP_EN: QEMU/Bochs poweroff port (i440fx: 0xB004).
-   * NOTE: currently disabled while bisecting a QEMU exit-status
-   * issue (see git history); re-enable once understood. */
-  /* intw_acpi_poweroff(); */
+   * Under QEMU with isa-debug-exit attached the process has already
+   * exited at the write above; this is the real-hardware path. */
+  intw_acpi_poweroff();
   halt_forever();
 }
 
 /* Defined here (not io.h) to keep port constants near the strategy. */
-/* QEMU isa-debug-exit: host exit status = written_value >> 1, so the
- * byte to write for guest status N is (N<<1)|1 (N masked to 7 bits). */
-void outl_debug_exit(int code) { outb(0xF4, (uint8_t)(((code & 0x7F) << 1) | 1)); }
+/* QEMU isa-debug-exit (hw/misc/debugexit.c): writing value V makes
+ * QEMU exit with host status ((V << 1) | 1) & 0xFF, i.e. write the
+ * raw guest code byte: 0 -> rc 1, 42 -> rc 85, 0xEE -> rc 221. */
+void outl_debug_exit(int code) { outb(0xF4, (uint8_t)code); }
 void intw_acpi_poweroff(void) { inw(0xB004, 0x2000); }
 
 void kpanic(const char *fmt, ...) {

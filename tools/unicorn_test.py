@@ -70,8 +70,8 @@ class Machine:
             self.dlab = bool(value & 0x80)
         elif port == 0x3F8 and not self.dlab:
             self.serial += bytes([value & 0xFF])
-        elif port == 0xF4:     # isa-debug-exit
-            self.exit_code = (value >> 1) & 0x7F
+        elif port == 0xF4:     # isa-debug-exit: guest writes raw code byte
+            self.exit_code = value & 0xFF
             raise GuestStop()
         elif port == 0xB004:   # ACPI PM1a SLP_TYP|SLEEP_EN
             self.acpi_off = True
