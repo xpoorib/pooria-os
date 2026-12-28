@@ -154,11 +154,11 @@ def run(image_path, budget_slices=25):
     m = Machine()
 
     def on_in(uc_, port, size, user):
-        return m.port_read(port, size)
+        return m.pooriat_read(port, size)
 
     def on_out(uc_, port, size, value, user):
         try:
-            m.port_write(port, size, value)
+            m.pooriat_write(port, size, value)
         except GuestStop:
             uc_.emu_stop()
 

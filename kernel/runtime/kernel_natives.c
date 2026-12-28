@@ -1097,7 +1097,7 @@ static Value n_fs_env_set(VM *vm, Value *args, int argc) {
 }
 
 /* advisory in-process locks: a locked path stays locked until unlock;
- * re-locking a path we hold returns true (matches Files.por docs);
+ * re-locking a path we hold returns true (matches Files.pooria docs);
  * contention never waits because the kernel is single-task
  * cooperative -- timeout_ms is accepted for API compatibility. */
 #define LOCK_MAX 16

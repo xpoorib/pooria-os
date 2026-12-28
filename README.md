@@ -39,11 +39,11 @@ POORIA OS: embedded POORIA program completed successfully
 
 | Program | Shows |
 |---|---|
-| `hello.por` | prelude, string concat (default `make` target) |
-| `fizzbuzz.por` | loops/conditionals 1..20 |
-| `features.por` | records, closures, recursion, Math/Strings/Collections/Conversion/JSON, text+binary files, env, locks — output byte-identical to hosted `por` |
-| `echo.por` | interactive console input (serial/keyboard) |
-| `error.por` | negative test: uncaught `division by zero` → VM reports it, kernel exits 42 |
+| `hello.pooria` | prelude, string concat (default `make` target) |
+| `fizzbuzz.pooria` | loops/conditionals 1..20 |
+| `features.pooria` | records, closures, recursion, Math/Strings/Collections/Conversion/JSON, text+binary files, env, locks — output byte-identical to hosted `por` |
+| `echo.pooria` | interactive console input (serial/keyboard) |
+| `error.pooria` | negative test: uncaught `division by zero` → VM reports it, kernel exits 42 |
 
 Build any of them with `make PROG=features`, etc.
 

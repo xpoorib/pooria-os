@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Embed a .pbc file (and its .por source, for /hello.por) as C arrays.
+"""Embed a .pbc file (and its .pooria source, for /hello.pooria) as C arrays.
 
-Usage: embed_program.py <program.pbc> <program.por> <output.c> [<name>]
+Usage: embed_program.py <program.pbc> <program.pooria> <output.c> [<name>]
 The generated file defines everything kernel/core/kmain.c expects:
 embedded_program_pbc, embedded_program_len, embedded_program_source,
 embedded_program_name.
@@ -17,7 +17,7 @@ def emit_array(f, name, data):
 
 def main():
     if len(sys.argv) < 4:
-        print("usage: embed_program.py <program.pbc> <program.por> <output.c> [name]", file=sys.stderr)
+        print("usage: embed_program.py <program.pbc> <program.pooria> <output.c> [name]", file=sys.stderr)
         return 2
     pbc_path, por_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
     name = sys.argv[4] if len(sys.argv) > 4 else "hello.pbc"

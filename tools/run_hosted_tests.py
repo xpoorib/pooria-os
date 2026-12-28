@@ -53,12 +53,12 @@ def main():
         with open(expected_path) as f:
             want = f.read()
         with tempfile.TemporaryDirectory() as td:
-            r = run_por(["run", os.path.join(ROOT, "programs", f"{prog}.por")],
+            r = run_por(["run", os.path.join(ROOT, "programs", f"{prog}.pooria")],
                         stdin_data=stdin_data, cwd=td)
             check(f"hosted {prog} (exit={r.returncode})", r.stdout, want)
 
     # error program: must fail with division by zero on stderr
-    r = run_por(["run", os.path.join(ROOT, "programs", "error.por")])
+    r = run_por(["run", os.path.join(ROOT, "programs", "error.pooria")])
     if r.returncode == 1 and "division by zero" in r.stderr:
         print("PASS hosted error")
     else:
@@ -78,7 +78,7 @@ def main():
         print("SKIP language examples (tools/build/pooria-language not cloned)")
     else:
         for name in examples:
-            src = os.path.join(lang_dir, "examples", f"{name}.por")
+            src = os.path.join(lang_dir, "examples", f"{name}.pooria")
             golden = os.path.join(lang_dir, "tests", f"{name}.expected")
             if not (os.path.exists(src) and os.path.exists(golden)):
                 # fall back to checking it simply runs cleanly

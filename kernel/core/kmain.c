@@ -229,7 +229,7 @@ void kmain(uint32_t magic, struct multiboot_info *mb) {
 
   ramfs_init();
   ramfs_seed_demo_files(embedded_program_source);
-  KLOG_INFO("fs: ramfs ready (/README.txt, /hello.por seeded)");
+  KLOG_INFO("fs: ramfs ready (/README.txt, /hello.pooria seeded)");
 
   task_t *vm_task = task_create("pooria-vm", vm_task_entry, NULL, 512 * 1024);
   if (!vm_task) kpanic("vm: cannot create VM task");

@@ -294,7 +294,7 @@ void ramfs_seed_demo_files(const char *hello_por_source) {
       strlen("POORIA OS ramfs (in-memory, non-persistent).\n"
              "Files written by POORIA programs live here until reboot.\n"), 0);
   if (hello_por_source && *hello_por_source) {
-    ramfs_write_file("/hello.por", hello_por_source, strlen(hello_por_source), 0);
+    ramfs_write_file("/hello.pooria", hello_por_source, strlen(hello_por_source), 0);
   }
 }
 

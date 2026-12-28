@@ -10,7 +10,7 @@
 ## unless POORIA_POR=/path/to/por is set.
 
 PROG        ?= hello
-PROG_SRC    := programs/$(PROG).por
+PROG_SRC    := programs/$(PROG).pooria
 POR         ?= $(shell tools/host_por.sh $(CURDIR)/tools/build/por 2>/dev/null)
 BUILD       := build
 OBJDIR      := $(BUILD)/obj
